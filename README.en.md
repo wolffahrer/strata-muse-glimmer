@@ -1,6 +1,35 @@
 # Strata + Muse Glimmer: settings and measurements
 
+![Strata + Muse Glimmer: 24 GB VRAM, 512K context, prompt and image fix](bilder/titelbild_en.png)
+
 Settings and measurements for Meta's Muse Glimmer 1.5 30B on [Strata](https://github.com/Niko1221/Strata) 0.2.40, plus a fix for its image input. Deutsch: [README.md](README.md)
+
+## The video
+
+[![Video: Strata + Muse Glimmer, 82 vs. 67 percent](bilder/video.png)](https://youtu.be/pECBEP6MZyk)
+
+**[Watch on YouTube](https://youtu.be/pECBEP6MZyk)** (6:38 minutes, German with an English audio track)
+
+## What we run it on
+
+This is the only setup we have tested ourselves:
+
+| | |
+|---|---|
+| Machine | XMG NEO 16 (laptop) |
+| Graphics card | NVIDIA GeForce RTX 5090 Laptop, 24 GB VRAM, up to 175 W |
+| Processor | AMD Ryzen 9 9955HX3D, 16 cores |
+| Memory | 64 GB DDR5-5600 |
+| Operating system | Windows 11 Home (build 26300) |
+| NVIDIA driver | 610.88 |
+| Strata | 0.2.40 |
+| Model | Muse Glimmer 1.5 30B, Unsloth `UD-Q4_K_XL` |
+| Drafter | DFlash `Q4_K_M` |
+| Vision | mmproj `Q8_0`, on the CPU |
+| VRAM in use | about 22.5 of 24 GB |
+| Image fix only | CUDA 13.3, MSVC 19.44 |
+
+> **Please test it yourself:** The image fix is a hotfix that Claude built on the fly. It is not an official Strata update. The settings are tuned to our machine, too. If you have a different graphics card, less memory, Linux or another Strata version, test everything yourself and adjust the values. Make a backup first. We have not yet run the prompt from start to finish on a fresh machine.
 
 ## Settings (24 GB graphics card)
 

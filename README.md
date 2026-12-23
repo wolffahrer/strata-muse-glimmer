@@ -1,5 +1,7 @@
 # Strata + Muse Glimmer: Einstellungen zum Nachmachen
 
+![Strata + Muse Glimmer: 24 GB VRAM, 512K Kontext, Prompt und Bildkorrektur](bilder/titelbild.png)
+
 Muse Glimmer 1.5 30B von Meta läuft mit [Strata](https://github.com/Niko1221/Strata) auf dem eigenen Rechner. Hier findest du, was wir eingestellt und gemessen haben. Du brauchst kein GitHub-Konto. English: [README.en.md](README.en.md)
 
 ## Was möchtest du?
@@ -9,6 +11,33 @@ Muse Glimmer 1.5 30B von Meta läuft mit [Strata](https://github.com/Niko1221/St
 | **Einfach einrichten lassen** | Öffne [PROMPT.txt](PROMPT.txt), kopier den Text und gib ihn deinem KI-Agenten. Er fragt vor jedem Download nach. |
 | **Selbst einstellen** | Tabelle „Einstellungen“ weiter unten |
 | **Bilder richtig erkennen lassen** | [bildkorrektur](bildkorrektur/README.md), für Fortgeschrittene |
+
+## Das Video dazu
+
+[![Video: Strata + Muse Glimmer, 82 gegen 67 Prozent](bilder/video.png)](https://youtu.be/pECBEP6MZyk)
+
+**[Auf YouTube ansehen](https://youtu.be/pECBEP6MZyk)** (6:38 Minuten, Deutsch mit englischer Tonspur)
+
+## Darauf läuft es bei uns
+
+Nur diese Kombination haben wir selbst getestet:
+
+| | |
+|---|---|
+| Rechner | XMG NEO 16 (Laptop) |
+| Grafikkarte | NVIDIA GeForce RTX 5090 Laptop, 24 GB VRAM, bis 175 W |
+| Prozessor | AMD Ryzen 9 9955HX3D, 16 Kerne |
+| Arbeitsspeicher | 64 GB DDR5-5600 |
+| Betriebssystem | Windows 11 Home (Build 26300) |
+| NVIDIA-Treiber | 610.88 |
+| Strata | 0.2.40 |
+| Modell | Muse Glimmer 1.5 30B, Unsloth `UD-Q4_K_XL` |
+| Vorausrater | DFlash `Q4_K_M` |
+| Bildleser | mmproj `Q8_0`, auf dem Prozessor |
+| Belegter Grafikspeicher | rund 22,5 von 24 GB |
+| Nur für die Bildkorrektur | CUDA 13.3, MSVC 19.44 |
+
+> **Bitte selbst testen:** Die Bildkorrektur ist ein Hotfix, den Claude on the fly gebaut hat. Sie ist kein offizielles Update von Strata. Auch die Einstellungen sind auf unseren Rechner abgestimmt. Hast du eine andere Grafikkarte, weniger Speicher, Linux oder eine andere Strata-Version, dann teste alles selbst und pass die Werte an. Leg vorher eine Sicherung an. Den Prompt haben wir noch nicht von Anfang bis Ende auf einem frischen Rechner durchgespielt.
 
 ## Einstellungen
 
