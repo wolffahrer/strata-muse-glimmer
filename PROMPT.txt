@@ -1,0 +1,50 @@
+Richte auf diesem Rechner Muse Glimmer 1.5 30B lokal in Strata ein.
+Vorlage ist ein gemessener Aufbau für 24 GB VRAM und 64 GB RAM.
+
+Regeln:
+- Läufst du selbst über diese Grafikkarte, sag es mir und warte.
+- Frag mich vor jedem Download und jeder Installation. Sag, was es ist, wie groß
+  es ist und wohin es kommt. Warte auf mein Ja.
+- Leg vor jeder Änderung an einer bestehenden Config eine Sicherung an.
+- Ist Strata schon installiert, aktualisiere es nicht ohne mein OK.
+- Berichte nach jedem Schritt kurz, auch wenn etwas schiefgeht.
+
+Schritt 1 – Hardware prüfen.
+Führe aus: nvidia-smi --query-gpu=name,memory.total,memory.free,driver_version --format=csv
+Gibt es keine NVIDIA-Karte, lies die Grafikkarte auf anderem Weg aus.
+Lies auch RAM und freien Plattenplatz aus und zeig mir alles.
+Die 24-GB-Fassung braucht rund 20 GB Platz plus Puffer.
+
+Schritt 2 – Fassung wählen.
+  24 GB VRAM:  UD-Q4_K_XL von Unsloth (14,61 GiB), von uns gemessen.
+  16 GB VRAM:  GSQ-RCO-IQ3_S (12,52 GiB), von uns nicht gemessen.
+  12 GB VRAM:  GSQ-RCO-IQ2_XS (10,23 GiB), von uns nicht gemessen.
+Dazu kommen der Vorausrater (1,53 GiB) und der Bildleser (1,91 GiB).
+Schlag mir eine Fassung vor und warte auf mein OK.
+
+Schritt 3 – Plan zeigen.
+Installiere nach meinem OK Strata (Terminal-Version, mindestens 0.2.38) aus dem
+offiziellen Repo github.com/Niko1221/Strata nach dessen Anleitung. Zeig mir dann:
+  strata launch --plan --family glimmer --model UD-Q4_K_XL
+Nenne mir alles, was der Plan zu Speicher, Warnungen und Download sagt. Kennt
+Strata einen Namen nicht, sieh in "strata launch --help" nach und rate nicht.
+
+Schritt 4 – Laden und starten.
+Nach meinem OK derselbe Befehl ohne --plan. Stell danach eine kurze Testfrage.
+
+Schritt 5 – Werte setzen (nur bei 24 GB).
+Sichere die Run-Config, die Strata angelegt hat. Übernimm dann diese Werte und
+erklär mir jeden in einem Satz. Port, Schlüssel und Pfade bleiben unverändert.
+  --ctx 524288          512K Token Kontext.
+  --kv q8_0             KV-Cache in 8 Bit, damit 512K passen.
+  --parallel 1          Eine Anfrage zur Zeit.
+  --draft-k 15          Der Vorausrater schlägt bis zu 15 Token vor.
+  --vision-mode cpu     Der Bildleser läuft auf dem Prozessor.
+  reasoning_effort      medium
+Mit weniger als 24 GB lass die Werte stehen, die Strata selbst gewählt hat.
+
+Schritt 6 – Prüfen.
+Starte Strata neu und nenn mir den belegten VRAM. Bei uns waren es mit einem
+weiteren kleinen Programm auf der Karte rund 22,5 GB von 24 GB. Steht im Protokoll
+"out of memory" oder "does not fit", stell die Sicherung wieder her und sag mir,
+welcher Wert es verursacht hat.

@@ -1,0 +1,354 @@
+--- a/engine/src/glimmer/glimmer_vision.cpp
++++ b/engine/src/glimmer/glimmer_vision.cpp
+@@ -1199,6 +1199,101 @@
+ 
+ } // namespace
+ 
++// --- Reference preprocessing (transformers MuseGlimmerImageProcessor / llama.cpp mtmd-image.cpp) ---
++// Aspect-preserving grid in merged tokens (get_aspect_ratio_preserving_size).
++static void vision_grid_size(int img_w, int img_h, int patch_hw, int max_tokens, int& nw, int& nh) {
++    double h = static_cast<double>(img_h) / patch_hw;
++    double w = static_cast<double>(img_w) / patch_hw;
++    const double ratio = w / h;
++    if (h * w > static_cast<double>(max_tokens)) {
++        h = std::sqrt(static_cast<double>(max_tokens) / ratio);
++        w = h * ratio;
++    }
++    const int hs[2] = {static_cast<int>(std::floor(h)), static_cast<int>(std::ceil(h))};
++    const int ws[2] = {static_cast<int>(std::floor(w)), static_cast<int>(std::ceil(w))};
++    const double target = static_cast<double>(img_h) / static_cast<double>(img_w);
++    nh = nw = -1;
++    double best = 0.0;
++    for (int a : hs) for (int b : ws) {
++        if (a < 1 || b < 1 || static_cast<int64_t>(a) * b > max_tokens) continue;
++        const double d = std::fabs(static_cast<double>(a) / static_cast<double>(b) - target);
++        if (nh < 0 || d < best || (d == best && a * b > nh * nw)) { nh = a; nw = b; best = d; }
++    }
++    if (nh < 0) {   // extreme aspect ratios: round, then keep the product under the cap
++        nh = std::max(1, static_cast<int>(std::lround(h)));
++        nw = std::max(1, static_cast<int>(std::lround(w)));
++        if (nh > nw) nh = std::min(nh, max_tokens / nw); else nw = std::min(nw, max_tokens / nh);
++    }
++}
++
++// Pillow's antialiased Lanczos (a = 3), 22-bit fixed point, horizontal then vertical.
++static void lanczos_weights(int in, int out, std::vector<int>& bounds, std::vector<int32_t>& weights, int& ksize) {
++    const double scale = static_cast<double>(in) / out;
++    const double fscale = std::max(1.0, scale);
++    const double support = 3.0 * fscale;
++    ksize = static_cast<int>(std::ceil(support)) * 2 + 1;
++    bounds.assign(static_cast<size_t>(out) * 2, 0);
++    weights.assign(static_cast<size_t>(out) * ksize, 0);
++    auto sinc = [](double v) {
++        if (v == 0.0) return 1.0;
++        const double pv = v * 3.141592653589793238462643383279502884;
++        return std::sin(pv) / pv;
++    };
++    std::vector<double> w(static_cast<size_t>(ksize));
++    for (int o = 0; o < out; ++o) {
++        const double center = (o + 0.5) * scale;
++        const int lo = std::max(0, static_cast<int>(center - support + 0.5));
++        const int n = std::min(in, static_cast<int>(center + support + 0.5)) - lo;
++        double sum = 0.0;
++        for (int i = 0; i < n; ++i) {
++            const double x = (i + lo - center + 0.5) / fscale;
++            w[i] = (x >= -3.0 && x < 3.0) ? sinc(x) * sinc(x / 3.0) : 0.0;
++            sum += w[i];
++        }
++        for (int i = 0; i < n; ++i) {
++            const double v = (sum != 0.0 ? w[i] / sum : w[i]) * 4194304.0;
++            weights[static_cast<size_t>(o) * ksize + i] = static_cast<int32_t>(v + (v < 0 ? -0.5 : 0.5));
++        }
++        bounds[o * 2] = lo;
++        bounds[o * 2 + 1] = n;
++    }
++}
++
++static std::vector<uint8_t> resize_lanczos(VisionThreadPool& pool, const uint8_t* src, int sw, int sh, int dw, int dh) {
++    auto clip8 = [](int64_t v) { return static_cast<uint8_t>(std::max<int64_t>(0, std::min<int64_t>(255, v >> 22))); };
++    std::vector<uint8_t> tmp;
++    std::vector<int> b;
++    std::vector<int32_t> k;
++    int ks = 0;
++    if (sw != dw) {
++        lanczos_weights(sw, dw, b, k, ks);
++        tmp.resize(static_cast<size_t>(dw) * sh * 3);
++        pool.parallel_for(sh, [&](int, int y) {
++            const uint8_t* row = src + static_cast<size_t>(y) * sw * 3;
++            uint8_t* dst = tmp.data() + static_cast<size_t>(y) * dw * 3;
++            for (int x = 0; x < dw; ++x) for (int c = 0; c < 3; ++c) {
++                int64_t acc = 1 << 21;
++                for (int i = 0; i < b[x * 2 + 1]; ++i) acc += static_cast<int64_t>(row[(b[x * 2] + i) * 3 + c]) * k[static_cast<size_t>(x) * ks + i];
++                dst[x * 3 + c] = clip8(acc);
++            }
++        });
++    } else {
++        tmp.assign(src, src + static_cast<size_t>(sw) * sh * 3);
++    }
++    if (sh == dh) return tmp;
++    lanczos_weights(sh, dh, b, k, ks);
++    std::vector<uint8_t> out(static_cast<size_t>(dw) * dh * 3);
++    pool.parallel_for(dh, [&](int, int y) {
++        uint8_t* dst = out.data() + static_cast<size_t>(y) * dw * 3;
++        for (int x = 0; x < dw * 3; ++x) {
++            int64_t acc = 1 << 21;
++            for (int i = 0; i < b[y * 2 + 1]; ++i) acc += static_cast<int64_t>(tmp[static_cast<size_t>(b[y * 2] + i) * dw * 3 + x]) * k[static_cast<size_t>(y) * ks + i];
++            dst[x] = clip8(acc);
++        }
++    });
++    return out;
++}
++
+ struct GlimmerVision::Impl {
+     GgufReader reader;
+     mutable std::vector<std::vector<uint8_t>> owned_bufs;
+@@ -1394,10 +1489,16 @@
+     const int head_dim = H / n_head;
+     const int M = impl_->merge_size;
+     const int align = P * M;
+-    const int req = std::max(img_w, img_h);
+-    const int S = std::max(align * 8, std::min(impl_->image_size, ((req + align - 1) / align) * align));
+-    const int grid = S / P;
+-    const int n_patches = grid * grid;
++    int max_tokens = 4096;   // processor_config.json: max_image_tokens
++    if (const char* lim = std::getenv("GLIMMER_IMAGE_MAX_TOKENS")) {
++        const long v = std::strtol(lim, nullptr, 10);
++        if (v >= 64 && v <= 4096) max_tokens = static_cast<int>(v);
++    }
++    int tok_w = 0, tok_h = 0;
++    vision_grid_size(img_w, img_h, align, max_tokens, tok_w, tok_h);
++    const int grid_w = tok_w * M, grid_h = tok_h * M;   // patches
++    const int SW = grid_w * P, SH = grid_h * P;         // pixels
++    const int n_patches = grid_w * grid_h;
+     int n_threads = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
+     if (const char* lim = std::getenv("NCXV_THREADS")) {
+         char* end = nullptr;
+@@ -1417,35 +1518,14 @@
+ 
+     if (ctx.check_cancel()) { err = "cancelled"; return false; }
+ 
+-    // 1. Parallel bilinear resize to S x S and normalize with (x/255 - mean) / std
+-    std::vector<float> pix(static_cast<size_t>(3) * S * S);
++    // 1. Lanczos resize to SW x SH (aspect ratio kept, no padding) and normalize with (x/255 - mean) / std
++    std::vector<float> pix(static_cast<size_t>(3) * SW * SH);
+     {
+-        constexpr int kRowChunk = 16;
+-        const int n_chunks = (S + kRowChunk - 1) / kRowChunk;
+-        pool.parallel_for(n_chunks, [&](int /*wid*/, int cidx) {
+-            const int y_start = cidx * kRowChunk;
+-            const int y_end = std::min(S, y_start + kRowChunk);
+-            for (int y = y_start; y < y_end; ++y) {
+-                const float sy = (static_cast<float>(y) + 0.5f) * static_cast<float>(img_h) / static_cast<float>(S) - 0.5f;
+-                const int y0 = std::max(0, std::min(img_h - 1, static_cast<int>(std::floor(sy))));
+-                const int y1 = std::min(img_h - 1, y0 + 1);
+-                const float fy = std::max(0.0f, std::min(1.0f, sy - static_cast<float>(y0)));
+-                for (int x = 0; x < S; ++x) {
+-                    const float sx = (static_cast<float>(x) + 0.5f) * static_cast<float>(img_w) / static_cast<float>(S) - 0.5f;
+-                    const int x0 = std::max(0, std::min(img_w - 1, static_cast<int>(std::floor(sx))));
+-                    const int x1 = std::min(img_w - 1, x0 + 1);
+-                    const float fx = std::max(0.0f, std::min(1.0f, sx - static_cast<float>(x0)));
+-                    for (int c = 0; c < 3; ++c) {
+-                        const float v00 = raw[(y0 * img_w + x0) * 3 + c];
+-                        const float v01 = raw[(y0 * img_w + x1) * 3 + c];
+-                        const float v10 = raw[(y1 * img_w + x0) * 3 + c];
+-                        const float v11 = raw[(y1 * img_w + x1) * 3 + c];
+-                        const float v0 = v00 + (v01 - v00) * fx;
+-                        const float v1 = v10 + (v11 - v10) * fx;
+-                        const float v = (v0 + (v1 - v0) * fy) / 255.0f;
+-                        pix[(static_cast<size_t>(c) * S + y) * S + x] = (v - impl_->mean[c]) / impl_->std_v[c];
+-                    }
+-                }
++        const std::vector<uint8_t> rs = resize_lanczos(pool, raw, img_w, img_h, SW, SH);
++        pool.parallel_for(SH, [&](int /*wid*/, int y) {
++            for (int x = 0; x < SW; ++x) for (int c = 0; c < 3; ++c) {
++                pix[(static_cast<size_t>(c) * SH + y) * SW + x] =
++                    (static_cast<float>(rs[(static_cast<size_t>(y) * SW + x) * 3 + c]) / 255.0f - impl_->mean[c]) / impl_->std_v[c];
+             }
+         });
+     }
+@@ -1457,13 +1537,13 @@
+     const float* pw0 = Impl::as_f32(impl_->patch_w0, "patch_w0");
+     const float* pw1 = impl_->patch_w1.data ? Impl::as_f32(impl_->patch_w1, "patch_w1") : nullptr;
+     std::vector<float> patches(static_cast<size_t>(n_patches) * patch_k);
+-    pool.parallel_for(grid, [&](int /*wid*/, int py) {
+-        for (int px = 0; px < grid; ++px) {
+-            const int pid = py * grid + px;
++    pool.parallel_for(grid_h, [&](int /*wid*/, int py) {
++        for (int px = 0; px < grid_w; ++px) {
++            const int pid = py * grid_w + px;
+             float* dst_p = patches.data() + static_cast<size_t>(pid) * patch_k;
+             for (int c = 0; c < 3; ++c) {
+                 for (int dy = 0; dy < P; ++dy) {
+-                    const size_t src = (static_cast<size_t>(c) * S + (py * P + dy)) * S + (px * P);
++                    const size_t src = (static_cast<size_t>(c) * SH + (py * P + dy)) * SW + (px * P);
+                     std::memcpy(dst_p + (c * P + dy) * P, pix.data() + src, static_cast<size_t>(P) * sizeof(float));
+                 }
+             }
+@@ -1494,13 +1574,13 @@
+     const int pos_n = impl_->pos_embd.n_out;
+     const int pos_g = static_cast<int>(std::round(std::sqrt(static_cast<double>(pos_n))));
+     const float* pe = Impl::as_f32(impl_->pos_embd, "pos_embd");
+-    pool.parallel_for(grid, [&](int /*wid*/, int py) {
+-        const float sy = (static_cast<float>(py) + 0.5f) * static_cast<float>(pos_g) / static_cast<float>(grid) - 0.5f;
++    pool.parallel_for(grid_h, [&](int /*wid*/, int py) {
++        const float sy = (static_cast<float>(py) + 0.5f) * static_cast<float>(pos_g) / static_cast<float>(grid_h) - 0.5f;
+         const int y0 = std::max(0, std::min(pos_g - 1, static_cast<int>(std::floor(sy))));
+         const int y1 = std::min(pos_g - 1, y0 + 1);
+         const float fy = std::max(0.0f, std::min(1.0f, sy - static_cast<float>(y0)));
+-        for (int px = 0; px < grid; ++px) {
+-            const float sx = (static_cast<float>(px) + 0.5f) * static_cast<float>(pos_g) / static_cast<float>(grid) - 0.5f;
++        for (int px = 0; px < grid_w; ++px) {
++            const float sx = (static_cast<float>(px) + 0.5f) * static_cast<float>(pos_g) / static_cast<float>(grid_w) - 0.5f;
+             const int x0 = std::max(0, std::min(pos_g - 1, static_cast<int>(std::floor(sx))));
+             const int x1 = std::min(pos_g - 1, x0 + 1);
+             const float fx = std::max(0.0f, std::min(1.0f, sx - static_cast<float>(x0)));
+@@ -1508,7 +1588,7 @@
+             const float* p01 = pe + static_cast<size_t>(y0 * pos_g + x1) * H;
+             const float* p10 = pe + static_cast<size_t>(y1 * pos_g + x0) * H;
+             const float* p11 = pe + static_cast<size_t>(y1 * pos_g + x1) * H;
+-            float* dst = x.data() + static_cast<size_t>(py * grid + px) * H;
++            float* dst = x.data() + static_cast<size_t>(py * grid_w + px) * H;
+             for (int h = 0; h < H; ++h) {
+                 const float v0 = p00[h] + (p01[h] - p00[h]) * fx;
+                 const float v1 = p10[h] + (p11[h] - p10[h]) * fx;
+@@ -1517,9 +1597,31 @@
+         }
+     });
+ 
++    // 3b. Window order: 3 of 4 layers attend only inside win x win patch windows (win = side of the learned grid, 32);
++    // every 4th and the last layer are global. order[i] = raster index of the i-th row in window order.
++    const int win = pos_g;
++    std::vector<int> order;
++    std::vector<int> win_len;
++    order.reserve(static_cast<size_t>(n_patches));
++    for (int wy = 0; wy < grid_h; wy += win) {
++        for (int wx = 0; wx < grid_w; wx += win) {
++            const int y1 = std::min(grid_h, wy + win), x1 = std::min(grid_w, wx + win);
++            for (int y = wy; y < y1; ++y) for (int xx = wx; xx < x1; ++xx) order.push_back(y * grid_w + xx);
++            win_len.push_back((y1 - wy) * (x1 - wx));
++        }
++    }
++    {
++        std::vector<float> g(x.size());
++        for (int i = 0; i < n_patches; ++i) {
++            std::memcpy(g.data() + static_cast<size_t>(i) * H, x.data() + static_cast<size_t>(order[i]) * H, static_cast<size_t>(H) * sizeof(float));
++        }
++        x.swap(g);
++    }
++
+     // 4. Precompute 2D RoPE cos/sin tables ONCE per image (replaces 157M std::pow/sin/cos calls!)
+     const int half_d = head_dim >> 1;
+     const int qtr_d = half_d >> 1;
++    const int grid = std::max(grid_w, grid_h);
+     std::vector<float> rope_cos(static_cast<size_t>(grid) * static_cast<size_t>(qtr_d));
+     std::vector<float> rope_sin(static_cast<size_t>(grid) * static_cast<size_t>(qtr_d));
+     {
+@@ -1547,10 +1649,10 @@
+             const int t0 = cidx * kChunk;
+             const int t1 = std::min(n_patches, t0 + kChunk);
+             for (int t = t0; t < t1; ++t) {
+-                const float* cw_row = rope_cos.data() + static_cast<size_t>(t % grid) * qtr_d;
+-                const float* sw_row = rope_sin.data() + static_cast<size_t>(t % grid) * qtr_d;
+-                const float* ch_row = rope_cos.data() + static_cast<size_t>(t / grid) * qtr_d;
+-                const float* sh_row = rope_sin.data() + static_cast<size_t>(t / grid) * qtr_d;
++                const float* cw_row = rope_cos.data() + static_cast<size_t>(order[t] % grid_w) * qtr_d;
++                const float* sw_row = rope_sin.data() + static_cast<size_t>(order[t] % grid_w) * qtr_d;
++                const float* ch_row = rope_cos.data() + static_cast<size_t>(order[t] / grid_w) * qtr_d;
++                const float* sh_row = rope_sin.data() + static_cast<size_t>(order[t] / grid_w) * qtr_d;
+                 float* tptr = buf + static_cast<size_t>(t) * H;
+                 for (int hd = 0; hd < n_head; ++hd) {
+                     float* vptr = tptr + hd * head_dim;
+@@ -1602,22 +1704,30 @@
+         apply_rope_2d(q.data());
+         apply_rope_2d(k.data());
+ 
+-        bool attn_done = false;
+-        ++ctx.total_ops;
++        const bool global_layer = (l == impl_->n_layers - 1) || ((l + 1) % 4 == 0);
++        const int n_win = global_layer ? 1 : static_cast<int>(win_len.size());
++        size_t off = 0;
++        for (int wi = 0; wi < n_win; ++wi) {
++            const int len = global_layer ? n_patches : win_len[static_cast<size_t>(wi)];
++            const size_t o = off * static_cast<size_t>(H);
++            off += static_cast<size_t>(len);
++            bool attn_done = false;
++            ++ctx.total_ops;
+ #if defined(STRATA_VISION_CUDA)
+-        if (gpu_on && vision_cuda_env_allowed()) {
+-            attn_done = vision_cuda::attention_heads(
+-                q.data(), k.data(), v.data(), attn_out.data(),
+-                n_patches, H, head_dim, n_head, attn_scale);
+-            if (attn_done) ++ctx.gpu_ops;
+-        }
++            if (gpu_on && vision_cuda_env_allowed()) {
++                attn_done = vision_cuda::attention_heads(
++                    q.data() + o, k.data() + o, v.data() + o, attn_out.data() + o,
++                    len, H, head_dim, n_head, attn_scale);
++                if (attn_done) ++ctx.gpu_ops;
++            }
+ #endif
+-        if (!attn_done) {
+-            attention_heads_cpu(ctx, q.data(), k.data(), v.data(), attn_out.data(),
+-                                n_patches, H, head_dim, n_head, attn_scale,
+-                                attn_k_packed, attn_v_packed);
+-        }
+-        if (ctx.check_cancel()) { err = "cancelled"; return false; }
++            if (!attn_done) {
++                attention_heads_cpu(ctx, q.data() + o, k.data() + o, v.data() + o, attn_out.data() + o,
++                                    len, H, head_dim, n_head, attn_scale,
++                                    attn_k_packed, attn_v_packed);
++            }
++            if (ctx.check_cancel()) { err = "cancelled"; return false; }
++        }
+ 
+         linear_batch(ctx, lw.out_w, Impl::as_f32(lw.out_b, "out_b"), attn_out.data(), branch.data(), n_patches, gpu_on);
+         if (ctx.check_cancel()) { err = "cancelled"; return false; }
+@@ -1639,9 +1749,17 @@
+                         Impl::as_f32(impl_->post_ln_b, "post_ln_b"),
+                         x.data(), n_patches, H, impl_->eps);
+ 
++    {   // back to raster order
++        std::vector<float> g(x.size());
++        for (int i = 0; i < n_patches; ++i) {
++            std::memcpy(g.data() + static_cast<size_t>(order[i]) * H, x.data() + static_cast<size_t>(i) * H, static_cast<size_t>(H) * sizeof(float));
++        }
++        x.swap(g);
++    }
++
+     // 7. 2x2 pixel-shuffle downsample -> [nx * ny, H * 4] channel-outer: out[c*(ds*ds)+s]
+-    const int nx = grid / M;
+-    const int ny = grid / M;
++    const int nx = grid_w / M;
++    const int ny = grid_h / M;
+     const int n_tok = nx * ny;
+     const int mm = M * M;
+     const int merged_dim = mm * H;
+@@ -1652,7 +1770,7 @@
+             int s = 0;
+             for (int dy = 0; dy < M; ++dy) {
+                 for (int dx = 0; dx < M; ++dx) {
+-                    const float* src = x.data() + static_cast<size_t>((my * M + dy) * grid + (mx * M + dx)) * H;
++                    const float* src = x.data() + static_cast<size_t>((my * M + dy) * grid_w + (mx * M + dx)) * H;
+                     for (int c = 0; c < H; ++c) {
+                         dst[c * mm + s] = src[c];
+                     }
+--- a/engine/src/glimmer/nc_image_ids.hpp
++++ b/engine/src/glimmer/nc_image_ids.hpp
+@@ -9,6 +9,7 @@
+ #pragma once
+ 
+ #if !defined(_WIN32)
++#include <cstdlib>
+ #include <unistd.h>
+ #else
+ #include <process.h>
+@@ -128,7 +129,8 @@
+     static uint64_t identity(const std::string& mmproj_path, int image_size, int patch_size, int merge, int dim_) {
+         namespace fs = std::filesystem;
+         std::error_code ec;
+-        std::string key = "ncimg-v" + std::to_string(kVersion);
++        std::string key = "ncimg-v" + std::to_string(kVersion) + "-aspect-win1";
++        if (const char* lim = std::getenv("GLIMMER_IMAGE_MAX_TOKENS")) key += std::string("|cap") + lim;
+         key += "|" + std::to_string(image_size) + "|" + std::to_string(patch_size) + "|" + std::to_string(merge) +
+                "|" + std::to_string(dim_);
+         key += "|" + std::to_string((unsigned long long)fs::file_size(mmproj_path, ec));

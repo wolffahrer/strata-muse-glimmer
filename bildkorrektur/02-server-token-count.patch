@@ -1,0 +1,51 @@
+--- a/terminal/serve/muse_kind.py
++++ b/terminal/serve/muse_kind.py
+@@ -297,17 +297,40 @@
+                    image_size: int = DEFAULT_IMAGE_SIZE,
+                    patch_size: int = DEFAULT_PATCH_SIZE,
+                    merge_size: int = DEFAULT_MERGE_SIZE) -> int:
+-    """Projected embedding rows emitted by GlimmerVision::encode_image_file()."""
++    """Projected embedding rows emitted by GlimmerVision::encode_image_file() (vision_grid_size there; keep in step)."""
++    import math
++    import os
+     align = max(1, patch_size * merge_size)
++    try:
++        cap = int(os.environ.get("GLIMMER_IMAGE_MAX_TOKENS", "") or 4096)
++    except ValueError:
++        cap = 4096
++    if not 64 <= cap <= 4096:
++        cap = 4096
+     if width is None or height is None or width <= 0 or height <= 0:
+-        side = (image_size // align) * align if image_size >= align else align
++        return cap
++    h, w = height / align, width / align
++    ratio = w / h
++    if h * w > cap:
++        h = math.sqrt(cap / ratio)
++        w = h * ratio
++    target = height / width
++    best = None
++    for a in (math.floor(h), math.ceil(h)):
++        for b in (math.floor(w), math.ceil(w)):
++            if a < 1 or b < 1 or a * b > cap:
++                continue
++            key = (abs(a / b - target), -a * b)
++            if best is None or key < best[0]:
++                best = (key, a * b)
++    if best is not None:
++        return best[1]
++    a, b = max(1, math.floor(h + 0.5)), max(1, math.floor(w + 0.5))
++    if a > b:
++        a = min(a, cap // b)
+     else:
+-        req = max(width, height)
+-        rounded = ((req + align - 1) // align) * align
+-        side = max(align * 8, min(image_size, rounded))
+-    grid = side // max(1, patch_size)
+-    nx = grid // max(1, merge_size)
+-    return nx * nx
++        b = min(b, cap // a)
++    return a * b
+ 
+ 
+ def extra_prompt_tokens(paths: list[str], *, patch_count: int, info: dict | None = None) -> int:

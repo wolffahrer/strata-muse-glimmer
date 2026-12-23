@@ -1,0 +1,160 @@
+{
+ "stand": "2026-12-23",
+ "rechner": "RTX 5090 Laptop 24 GB, 64 GB RAM, Windows 11",
+ "muse": {
+  "engine": "Strata 0.2.40 (strata-glimmer 0.1.91)",
+  "datei": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+  "entwurf": "dflash Q4_K_M, Laenge 15",
+  "kontext": 524288,
+  "kv": "q8_0",
+  "denkstufe": "medium"
+ },
+ "haertetest_punkte_von_63": {
+  "muse": [
+   52,
+   53,
+   51
+  ],
+  "muse_hinweis": "Durchgang 1: 47 von 57 plus nachgeholte Langtext-Aufgaben 5 von 6",
+  "qwen4_mittel": 42.7,
+  "qwen4_hinweis": "15.12.2026, Strata 0.2.26"
+ },
+ "token_pro_sekunde": {
+  "muse_strata": {
+   "temperatur_0": {
+    "prosa": 39.8,
+    "code": 129.9
+   },
+   "temperatur_1": {
+    "prosa": 42.2,
+    "code": 122.2
+   }
+  },
+  "muse_llama.cpp": {
+   "temperatur_0": {
+    "prosa": 51.9,
+    "code": 138.3
+   },
+   "temperatur_1": {
+    "prosa": 41.5,
+    "code": 119.3
+   }
+  },
+  "qwen4_strata": {
+   "temperatur_0": {
+    "prosa": 195.5,
+    "code": 246.4
+   },
+   "temperatur_1": {
+    "prosa": 189.0,
+    "code": 240.5
+   }
+  }
+ },
+ "bilder": {
+  "strata_0.2.40": {
+   "formen_breit": {
+    "richtig": false,
+    "sekunden": 14.41
+   },
+   "formen_hoch": {
+    "richtig": false,
+    "sekunden": 14.74
+   },
+   "ellipse": {
+    "richtig": true,
+    "sekunden": 12.86
+   },
+   "rechnung": {
+    "richtig": true,
+    "sekunden": 13.19
+   },
+   "bildschirm_1080p": {
+    "richtig": false,
+    "sekunden": 13.38
+   },
+   "raster": {
+    "richtig": true,
+    "sekunden": 13.26
+   }
+  },
+  "korrigiert_4096": {
+   "formen_breit": {
+    "richtig": true,
+    "sekunden": 7.94
+   },
+   "formen_hoch": {
+    "richtig": true,
+    "sekunden": 7.53
+   },
+   "ellipse": {
+    "richtig": true,
+    "sekunden": 6.98
+   },
+   "rechnung": {
+    "richtig": true,
+    "sekunden": 17.05
+   },
+   "bildschirm_1080p": {
+    "richtig": true,
+    "sekunden": 32.92
+   },
+   "raster": {
+    "richtig": true,
+    "sekunden": 15.03
+   }
+  },
+  "korrigiert_1024": {
+   "formen_breit": {
+    "richtig": true,
+    "sekunden": 7.77
+   },
+   "formen_hoch": {
+    "richtig": true,
+    "sekunden": 7.71
+   },
+   "ellipse": {
+    "richtig": true,
+    "sekunden": 7.16
+   },
+   "rechnung": {
+    "richtig": true,
+    "sekunden": 11.73
+   },
+   "bildschirm_1080p": {
+    "richtig": true,
+    "sekunden": 11.88
+   },
+   "raster": {
+    "richtig": true,
+    "sekunden": 12.09
+   }
+  },
+  "llama.cpp_b13501": {
+   "formen_breit": {
+    "richtig": true,
+    "sekunden": 9.58
+   },
+   "formen_hoch": {
+    "richtig": true,
+    "sekunden": 9.36
+   },
+   "ellipse": {
+    "richtig": true,
+    "sekunden": 9.06
+   },
+   "rechnung": {
+    "richtig": true,
+    "sekunden": 16.13
+   },
+   "bildschirm_1080p": {
+    "richtig": true,
+    "sekunden": 15.84
+   },
+   "raster": {
+    "richtig": true,
+    "sekunden": 15.46
+   }
+  }
+ }
+}
