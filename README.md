@@ -73,6 +73,12 @@ Gut zu wissen:
 - Im ersten Muse-Durchgang fehlte dem Prüfer eine Datei. Die sechs Langtext-Aufgaben daraus haben wir mit denselben Einstellungen nachgeholt.
 - Einzelwerte: [messwerte/werte.json](messwerte/werte.json)
 
+## Kanal
+
+- YouTube: [@KISouverän](https://www.youtube.com/@KISouver%C3%A4n)
+- Telegram: [t.me/lokale_ki](https://t.me/lokale_ki)
+- GitHub: [wolffahrer](https://github.com/wolffahrer)
+
 ## Lizenz
 
 MIT, siehe [LICENSE](LICENSE). Die Bildkorrektur ändert Quelltext von Strata, der ebenfalls unter MIT steht ([Lizenztext](bildkorrektur/LICENSE-Strata)). Dies ist kein offizielles Projekt von Strata oder Meta. Für das Modell gilt die Lizenz von Meta.

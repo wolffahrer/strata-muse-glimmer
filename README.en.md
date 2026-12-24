@@ -56,4 +56,10 @@ RTX 5090 Laptop (24 GB), 64 GB RAM, 23 December 2026:
 
 See [bildkorrektur/README.md](bildkorrektur/README.md#english).
 
+## Channel
+
+- YouTube: [@KISouverän](https://www.youtube.com/@KISouver%C3%A4n)
+- Telegram: [t.me/lokale_ki](https://t.me/lokale_ki)
+- GitHub: [wolffahrer](https://github.com/wolffahrer)
+
 MIT license. Not an official Strata or Meta project.
