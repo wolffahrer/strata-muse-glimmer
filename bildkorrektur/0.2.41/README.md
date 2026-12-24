@@ -1,0 +1,40 @@
+# Fensterteil für Strata 0.2.41
+
+Strata 0.2.41 behält das Seitenverhältnis selbst bei. Was noch fehlt: Die meisten Schichten von Muse sollen nur in Fenster von 32 × 32 Bildteilen schauen. Dieser Patch ergänzt genau das, sonst nichts.
+
+## Ergebnis
+
+Gemessen am 24.12.2026: Wie ähnlich ist die Ausgabe des Bildteils der von llama.cpp? 1,0 heißt gleiche Richtung (Kosinus, Mittel über alle Bild-Token; Strata mit der Q8-Bilddatei, llama.cpp mit F16).
+
+| Testbild | Strata 0.2.41 | mit Patch |
+|---|---|---|
+| quadratisch, 896 × 896 (wird nicht skaliert) | 0,72227 | **0,99999** |
+| quer, 1200 × 400 | 0,84151 | **0,97107** |
+| hoch, 600 × 1100 | 0,74852 | **0,96082** |
+
+- Der Rest bei den rechteckigen Bildern kommt sehr wahrscheinlich vom Skalieren: Strata rechnet bilinear, die Vorlage mit Lanczos. Einzelne Bild-Token weichen dort noch stark ab (kleinster Wert 0,29 bis 0,38), beim quadratischen Bild nicht (0,998). Mit Lanczos kam unser Patch für 0.2.40 beim Querformat auf 0,99999.
+- Die Rechenzeit blieb etwa gleich: 7,5 bis 13,2 s mit Patch, 7,7 bis 14,7 s ohne. Je ein Lauf auf dem Prozessor.
+- Stratas eigener Test `glimmer_vision_ref_test` besteht. Bilder, die in ein Fenster passen, bleiben dort bitgenau gleich.
+- Die ganze Engine lässt sich mit dem Patch unter Windows bauen (CUDA, RTX 50).
+
+**Nicht geprüft:** ganze Antworten von Muse mit diesem Bau, Linux, der Bildleser auf der Grafikkarte, AMD, Intel und Apple.
+
+**Nicht enthalten:** der wählbare Schnellweg `GLIMMER_VISION_GPU_FAST=1`. Er rechnet weiter ohne Fenster. Lass ihn mit diesem Patch aus.
+
+## Anwenden
+
+Im entpackten Quelltext von Strata 0.2.41:
+
+```
+patch --binary -p1 < window-attention.patch
+```
+
+Danach `engine/src/glimmer` nach der Strata-Anleitung bauen. Der Patch erhöht auch die Version des Bild-Zwischenspeichers, damit keine alten Ergebnisse weiterverwendet werden.
+
+## English
+
+Strata 0.2.41 keeps the aspect ratio by itself. This patch adds only the missing 32 × 32 window attention: every 4th and the last layer stay global, all others attend inside their window.
+
+Mean cosine similarity to the llama.cpp image embeddings (Strata with the Q8 mmproj, llama.cpp with F16) rises from 0.72227 to 0.99999 (896 × 896, not resized), 0.84151 to 0.97107 (1200 × 400) and 0.74852 to 0.96082 (600 × 1100). The rest is most likely the bilinear resize: with Lanczos, our 0.2.40 patch reached 0.99999 at 1200 × 400. Encode time on the CPU stayed about the same (one run each). `glimmer_vision_ref_test` passes and the full CUDA engine builds on Windows.
+
+Not tested: full Muse answers with this build, Linux, the encoder on the GPU, AMD, Intel, Apple. Not covered: the optional `GLIMMER_VISION_GPU_FAST=1` path still runs without windows, so leave it off. Apply with `patch --binary -p1 < window-attention.patch` in the 0.2.41 source tree and rebuild `engine/src/glimmer`.

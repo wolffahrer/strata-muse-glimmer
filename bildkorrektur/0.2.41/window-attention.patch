@@ -1,0 +1,139 @@
+diff --git a/engine/src/glimmer/glimmer_vision.cpp b/engine/src/glimmer/glimmer_vision.cpp
+index 56a8abe..ea68121 100644
+--- a/engine/src/glimmer/glimmer_vision.cpp
++++ b/engine/src/glimmer/glimmer_vision.cpp
+@@ -1744,6 +1744,34 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+         return true;
+     }
+ 
++    // 4b. Window order: 3 of 4 layers attend only inside win x win patch windows (win = side of the learned grid);
++    // every 4th and the last layer are global. order[i] = raster index of the i-th row in window order.
++    const int win = pos_g;
++    std::vector<int> order;
++    std::vector<int> win_len;
++    order.reserve(static_cast<size_t>(n_patches));
++    for (int wy = 0; wy < grid_h; wy += win) {
++        for (int wx = 0; wx < grid_w; wx += win) {
++            const int y1 = std::min(grid_h, wy + win), x1 = std::min(grid_w, wx + win);
++            for (int y = wy; y < y1; ++y) for (int xx = wx; xx < x1; ++xx) order.push_back(y * grid_w + xx);
++            win_len.push_back((y1 - wy) * (x1 - wx));
++        }
++    }
++    {
++        std::vector<float> g(x.size());
++        for (int i = 0; i < n_patches; ++i) {
++            std::memcpy(g.data() + static_cast<size_t>(i) * H, x.data() + static_cast<size_t>(order[i]) * H, static_cast<size_t>(H) * sizeof(float));
++        }
++        x.swap(g);
++    }
++    auto to_raster = [&](const std::vector<float>& src) {
++        std::vector<float> g(src.size());
++        for (int i = 0; i < n_patches; ++i) {
++            std::memcpy(g.data() + static_cast<size_t>(order[i]) * H, src.data() + static_cast<size_t>(i) * H, static_cast<size_t>(H) * sizeof(float));
++        }
++        return g;
++    };
++
+     auto apply_rope_2d = [&](float* buf) {
+         constexpr int kChunk = 64;
+         const int n_chunks = (n_patches + kChunk - 1) / kChunk;
+@@ -1751,10 +1779,10 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+             const int t0 = cidx * kChunk;
+             const int t1 = std::min(n_patches, t0 + kChunk);
+             for (int t = t0; t < t1; ++t) {
+-                const float* cw_row = rope_cos.data() + static_cast<size_t>(t % grid_w) * qtr_d;
+-                const float* sw_row = rope_sin.data() + static_cast<size_t>(t % grid_w) * qtr_d;
+-                const float* ch_row = rope_cos.data() + static_cast<size_t>(t / grid_w) * qtr_d;
+-                const float* sh_row = rope_sin.data() + static_cast<size_t>(t / grid_w) * qtr_d;
++                const float* cw_row = rope_cos.data() + static_cast<size_t>(order[t] % grid_w) * qtr_d;
++                const float* sw_row = rope_sin.data() + static_cast<size_t>(order[t] % grid_w) * qtr_d;
++                const float* ch_row = rope_cos.data() + static_cast<size_t>(order[t] / grid_w) * qtr_d;
++                const float* sh_row = rope_sin.data() + static_cast<size_t>(order[t] / grid_w) * qtr_d;
+                 float* tptr = buf + static_cast<size_t>(t) * H;
+                 for (int hd = 0; hd < n_head; ++hd) {
+                     float* vptr = tptr + hd * head_dim;
+@@ -1798,7 +1826,7 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+         trace->n_layers = impl_->n_layers;
+         trace->mid_layer = mid_layer;
+         trace->final_layer = impl_->n_layers - 1;
+-        trace->patch_out = x;
++        trace->patch_out = to_raster(x);
+     }
+ 
+     const float attn_scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+@@ -1819,22 +1847,30 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+         apply_rope_2d(q.data());
+         apply_rope_2d(k.data());
+ 
+-        bool attn_done = false;
+-        ++ctx.total_ops;
++        const bool global_layer = (l == impl_->n_layers - 1) || ((l + 1) % 4 == 0);
++        const int n_win = global_layer ? 1 : static_cast<int>(win_len.size());
++        size_t off = 0;
++        for (int wi = 0; wi < n_win; ++wi) {
++            const int len = global_layer ? n_patches : win_len[static_cast<size_t>(wi)];
++            const size_t o = off * static_cast<size_t>(H);
++            off += static_cast<size_t>(len);
++            bool attn_done = false;
++            ++ctx.total_ops;
+ #if defined(STRATA_VISION_CUDA)
+-        if (gpu_on && vision_cuda_env_allowed()) {
+-            attn_done = vision_cuda::attention_heads(
+-                q.data(), k.data(), v.data(), attn_out.data(),
+-                n_patches, H, head_dim, n_head, attn_scale);
+-            if (attn_done) ++ctx.gpu_ops;
+-        }
++            if (gpu_on && vision_cuda_env_allowed()) {
++                attn_done = vision_cuda::attention_heads(
++                    q.data() + o, k.data() + o, v.data() + o, attn_out.data() + o,
++                    len, H, head_dim, n_head, attn_scale);
++                if (attn_done) ++ctx.gpu_ops;
++            }
+ #endif
+-        if (!attn_done) {
+-            attention_heads_cpu(ctx, q.data(), k.data(), v.data(), attn_out.data(),
+-                                n_patches, H, head_dim, n_head, attn_scale,
+-                                attn_k_packed, attn_v_packed);
++            if (!attn_done) {
++                attention_heads_cpu(ctx, q.data() + o, k.data() + o, v.data() + o, attn_out.data() + o,
++                                    len, H, head_dim, n_head, attn_scale,
++                                    attn_k_packed, attn_v_packed);
++            }
++            if (ctx.check_cancel()) { err = "cancelled"; return false; }
+         }
+-        if (ctx.check_cancel()) { err = "cancelled"; return false; }
+ 
+         linear_batch(ctx, lw.out_w, Impl::as_f32(lw.out_b, "out_b"), attn_out.data(), branch.data(), n_patches, gpu_on);
+         if (ctx.check_cancel()) { err = "cancelled"; return false; }
+@@ -1851,8 +1887,8 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+         add_inplace_mt(pool, x.data(), branch.data(), x.size());
+ 
+         if (trace) {
+-            if (l == 0) trace->layer0_out = x;
+-            if (l == mid_layer) trace->mid_out = x;
++            if (l == 0) trace->layer0_out = to_raster(x);
++            if (l == mid_layer) trace->mid_out = to_raster(x);
+         }
+     }
+ 
+@@ -1860,6 +1896,7 @@ bool GlimmerVision::encode_image_file_traced(const std::string& image_path, Visi
+     layer_norm_batch_mt(pool, x.data(), Impl::as_f32(impl_->post_ln_w, "post_ln_w"),
+                         Impl::as_f32(impl_->post_ln_b, "post_ln_b"),
+                         x.data(), n_patches, H, impl_->eps);
++    x = to_raster(x);
+     if (trace) {
+         trace->final_out = x;
+     }
+diff --git a/engine/src/glimmer/nc_image_ids.hpp b/engine/src/glimmer/nc_image_ids.hpp
+index ea2caac..189345f 100644
+--- a/engine/src/glimmer/nc_image_ids.hpp
++++ b/engine/src/glimmer/nc_image_ids.hpp
+@@ -97,7 +97,7 @@ struct NcImageDiskCache {
+         uint64_t count;      // tokens * dim BF16 values
+         uint64_t checksum;   // nc_bytes_hash of the data
+     };
+-    static constexpr uint32_t kVersion = 1;
++    static constexpr uint32_t kVersion = 2;
+     static constexpr const char* kOwnerSubdir = "strata-glimmer-imgcache-v1";
+     static constexpr const char* kOwnerMarker = ".strata-glimmer-imgcache-v1";
+     static constexpr int32_t kMaxTokens = 1 << 20;
