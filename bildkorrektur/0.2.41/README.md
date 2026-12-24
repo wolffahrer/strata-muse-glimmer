@@ -17,7 +17,21 @@ Gemessen am 24.12.2026: Wie ähnlich ist die Ausgabe des Bildteils der von llama
 - Stratas eigener Test `glimmer_vision_ref_test` besteht. Bilder, die in ein Fenster passen, bleiben dort bitgenau gleich.
 - Die ganze Engine lässt sich mit dem Patch unter Windows bauen (CUDA, RTX 50).
 
-**Nicht geprüft:** ganze Antworten von Muse mit diesem Bau, Linux, der Bildleser auf der Grafikkarte, AMD, Intel und Apple.
+### Ganze Antworten von Muse
+
+28 Fragen zu erzeugten Bildern, Temperatur 0, je ein Lauf auf einer RTX 5090 Laptop:
+
+| Fragen | Strata 0.2.41 | mit Patch |
+|---|---|---|
+| die sechs Bildfragen von 0.2.40 | 5 von 6 | 5 von 6 |
+| Tabelle im Screenshot lesen | 10 von 10 | 10 von 10 |
+| Feld im 8 × 8-Raster finden | 6 von 6 | 6 von 6 |
+| Quadrat oder Rechteck | 3 von 6 | 2 von 6 |
+| **Summe** | **24 von 28** | **23 von 28** |
+
+**Bei den Antworten sehen wir also keinen Vorteil.** Der große Sprung kam mit dem Seitenverhältnis, und das behebt Strata 0.2.41 selbst. Der Patch bringt den Bildteil näher an die Vorlage, mehr belegen diese Fragen nicht. Bei „Quadrat oder Rechteck“ irrt sich auch llama.cpp (4 von 6 richtig). Fotos haben wir nicht getestet.
+
+**Nicht geprüft:** Linux, der Bildleser auf der Grafikkarte, AMD, Intel und Apple.
 
 **Nicht enthalten:** der wählbare Schnellweg `GLIMMER_VISION_GPU_FAST=1`. Er rechnet weiter ohne Fenster. Lass ihn mit diesem Patch aus.
 
@@ -37,4 +51,6 @@ Strata 0.2.41 keeps the aspect ratio by itself. This patch adds only the missing
 
 Mean cosine similarity to the llama.cpp image embeddings (Strata with the Q8 mmproj, llama.cpp with F16) rises from 0.72227 to 0.99999 (896 × 896, not resized), 0.84151 to 0.97107 (1200 × 400) and 0.74852 to 0.96082 (600 × 1100). The rest is most likely the bilinear resize: with Lanczos, our 0.2.40 patch reached 0.99999 at 1200 × 400. Encode time on the CPU stayed about the same (one run each). `glimmer_vision_ref_test` passes and the full CUDA engine builds on Windows.
 
-Not tested: full Muse answers with this build, Linux, the encoder on the GPU, AMD, Intel, Apple. Not covered: the optional `GLIMMER_VISION_GPU_FAST=1` path still runs without windows, so leave it off. Apply with `patch --binary -p1 < window-attention.patch` in the 0.2.41 source tree and rebuild `engine/src/glimmer`.
+Full Muse answers: 24 of 28 correct with stock 0.2.41, 23 of 28 with the patch (generated images, temperature 0, one run each). So we see no gain in answers on this set; the big step was the aspect ratio, which 0.2.41 already fixes. The patch brings the encoder closer to the reference.
+
+Not tested: photos, Linux, the encoder on the GPU, AMD, Intel, Apple. Not covered: the optional `GLIMMER_VISION_GPU_FAST=1` path still runs without windows, so leave it off. Apply with `patch --binary -p1 < window-attention.patch` in the 0.2.41 source tree and rebuild `engine/src/glimmer`.
