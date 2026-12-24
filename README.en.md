@@ -29,6 +29,8 @@ This is the only setup we have tested ourselves:
 | VRAM in use | about 22.5 of 24 GB |
 | Image fix only | CUDA 13.3, MSVC 19.44 |
 
+> **As of 24 December 2026:** Strata 0.2.41 keeps the aspect ratio of images, so the squashed circle is fixed. The second part of our fix is still missing there ([issue 11287](https://github.com/Niko1221/Strata/issues/11287)). Our patches are built for 0.2.40; we have not tested them on 0.2.41.
+
 > **Please test it yourself:** The image fix is a hotfix that Claude built on the fly. It is not an official Strata update. The settings are tuned to our machine, too. If you have a different graphics card, less memory, Linux or another Strata version, test everything yourself and adjust the values. Make a backup first. We have not yet run the prompt from start to finish on a fresh machine.
 
 ## Settings (24 GB graphics card)

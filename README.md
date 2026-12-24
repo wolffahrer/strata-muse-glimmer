@@ -37,6 +37,8 @@ Nur diese Kombination haben wir selbst getestet:
 | Belegter Grafikspeicher | rund 22,5 von 24 GB |
 | Nur für die Bildkorrektur | CUDA 13.3, MSVC 19.44 |
 
+> **Stand 24.12.2026:** Seit Strata 0.2.41 bleibt das Seitenverhältnis von Bildern erhalten, der gestauchte Kreis ist damit behoben. Der zweite Teil unserer Korrektur fehlt dort noch ([Meldung 11287](https://github.com/Niko1221/Strata/issues/11287)). Unsere Patches sind für 0.2.40 gebaut, mit 0.2.41 haben wir sie nicht getestet.
+
 > **Bitte selbst testen:** Die Bildkorrektur ist ein Hotfix, den Claude on the fly gebaut hat. Sie ist kein offizielles Update von Strata. Auch die Einstellungen sind auf unseren Rechner abgestimmt. Hast du eine andere Grafikkarte, weniger Speicher, Linux oder eine andere Strata-Version, dann teste alles selbst und pass die Werte an. Leg vorher eine Sicherung an. Den Prompt haben wir noch nicht von Anfang bis Ende auf einem frischen Rechner durchgespielt.
 
 ## Einstellungen

@@ -2,6 +2,8 @@
 
 Strata 0.2.40 presst jedes Bild in ein Quadrat, bevor Muse es sieht. Aus einem Kreis in einem breiten Bild wird ein Ei. Das ist als [Strata-Meldung 11109](https://github.com/Niko1221/Strata/issues/11109) bekannt. Beim Vergleich mit llama.cpp sind uns zwei weitere Abweichungen aufgefallen.
 
+**Stand 24.12.2026:** Strata 0.2.41 hat Punkt 1 (Seitenverhältnis) selbst behoben. Punkt 2 (Fenster) fehlt dort noch, siehe [Meldung 11287](https://github.com/Niko1221/Strata/issues/11287). Bei Punkt 3 rechnet Strata weiter bilinear. Diese Patches gelten für 0.2.40, mit 0.2.41 haben wir sie nicht getestet.
+
 **Für wen?** Für Fortgeschrittene: Du musst die Engine selbst bauen. Ein Strata-Update überschreibt die Korrektur.
 
 ## Was sich ändert
@@ -42,6 +44,8 @@ patch -p1 < 02-server-token-count.patch
 Danach `engine/src/glimmer` nach der Strata-Anleitung bauen und die Engine austauschen. Beide Patches gehören zusammen: Der zweite sorgt dafür, dass der Server dieselbe Token-Zahl erwartet. Heb das Original auf.
 
 ## English
+
+**As of 24 December 2026:** Strata 0.2.41 fixes the aspect ratio itself. Window attention is still missing there ([issue 11287](https://github.com/Niko1221/Strata/issues/11287)), and resizing is still bilinear. These patches are for 0.2.40; we have not tested them on 0.2.41.
 
 Strata 0.2.40 squashes every image to a square before Muse Glimmer sees it ([issue 11109](https://github.com/Niko1221/Strata/issues/11109)). These patches keep the aspect ratio without padding, restore the 32 × 32 window attention (only every 4th and the last layer are global) and resize with Lanczos instead of bilinear.
 
