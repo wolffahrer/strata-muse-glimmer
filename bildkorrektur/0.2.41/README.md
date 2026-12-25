@@ -29,9 +29,26 @@ Gemessen am 24.12.2026: Wie ähnlich ist die Ausgabe des Bildteils der von llama
 | Quadrat oder Rechteck | 3 von 6 | 2 von 6 |
 | **Summe** | **24 von 28** | **23 von 28** |
 
-**Bei den Antworten sehen wir also keinen Vorteil.** Der große Sprung kam mit dem Seitenverhältnis, und das behebt Strata 0.2.41 selbst. Der Patch bringt den Bildteil näher an die Vorlage, mehr belegen diese Fragen nicht. Bei „Quadrat oder Rechteck“ irrt sich auch llama.cpp (4 von 6 richtig). Fotos haben wir nicht getestet.
+**Bei diesen Fragen sehen wir also keinen Vorteil.** Der große Sprung kam mit dem Seitenverhältnis, und das behebt Strata 0.2.41 selbst. Der Patch bringt den Bildteil näher an die Vorlage, mehr belegen diese Fragen nicht. Bei „Quadrat oder Rechteck“ irrt sich auch llama.cpp (4 von 6 richtig). Fotos haben wir nicht getestet.
 
-**Nicht geprüft:** Linux, der Bildleser auf der Grafikkarte, AMD, Intel und Apple.
+### Test von außen: kleiner Text im Screenshot
+
+[alfredochuquihuaranga-hue hat den Patch am 24.12.2026 unter Linux getestet](https://github.com/Niko1221/Strata/issues/11287#issuecomment-8048062320), mit Strata 0.2.42 auf einer RTX 5060 Ti 16 GB. Aufgabe: einen Terminal-Screenshot (1920 × 1080) mit 38 Zeilen abschreiben.
+
+| Strata 0.2.42 | Exakte Zeilen von 38, je Lauf | Mittel | Bild einlesen |
+|---|---|---|---|
+| ohne Patch | 8, 9, 2, 0, 13 | 6,4 | 162 s |
+| **mit Patch** | 36, 36, 36, 35, 35 | **35,6** | 118 s |
+
+Bei dichtem, kleinem Text war der Unterschied dort also groß. Zur Einordnung:
+
+- Es war ein einziges Bild mit fünf Läufen je Version (gleiche Startwerte, Temperatur 1,0). Das Einlesen wurde je Version nur einmal gemessen.
+- Die Bilddatei (Q8) war auf `image_size` 1792 angehoben, damit der Screenshot nicht verkleinert wird. Mit der Werkseinstellung ist das nicht getestet.
+- Der Patch ließ sich auch auf 0.2.42 anwenden, um 39 Zeilen verschoben.
+
+Diese Werte stammen nicht von uns, wir haben sie nicht nachgemessen.
+
+**Nicht geprüft:** der Bildleser auf der Grafikkarte, AMD, Intel und Apple. Wir selbst haben nur unter Windows getestet.
 
 **Nicht enthalten:** der wählbare Schnellweg `GLIMMER_VISION_GPU_FAST=1`. Er rechnet weiter ohne Fenster. Lass ihn mit diesem Patch aus.
 
@@ -53,4 +70,6 @@ Mean cosine similarity to the llama.cpp image embeddings (Strata with the Q8 mmp
 
 Full Muse answers: 24 of 28 correct with stock 0.2.41, 23 of 28 with the patch (generated images, temperature 0, one run each). So we see no gain in answers on this set; the big step was the aspect ratio, which 0.2.41 already fixes. The patch brings the encoder closer to the reference.
 
-Not tested: photos, Linux, the encoder on the GPU, AMD, Intel, Apple. Not covered: the optional `GLIMMER_VISION_GPU_FAST=1` path still runs without windows, so leave it off. Apply with `patch --binary -p1 < window-attention.patch` in the 0.2.41 source tree and rebuild `engine/src/glimmer`.
+**Outside test, small text in a screenshot:** [alfredochuquihuaranga-hue tested the patch on Linux on 24 December 2026](https://github.com/Niko1221/Strata/issues/11287#issuecomment-8048062320) with Strata 0.2.42 on an RTX 5060 Ti 16 GB. Task: transcribe a 1920 × 1080 terminal screenshot with 38 lines. Exact lines per run: 8, 9, 2, 0, 13 without the patch (mean 6.4) and 36, 36, 36, 35, 35 with it (mean 35.6). Encoding the image took 162 s without and 118 s with the patch. Limits: one image, five runs per build (same seeds, temperature 1.0), one encode per build, and the Q8 mmproj had `image_size` raised to 1792 so the picture is not downscaled; the stock setting was not tested. The patch applied to 0.2.42 with a 39-line offset. These are not our measurements and we have not repeated them.
+
+Not tested: photos, the encoder on the GPU, AMD, Intel, Apple. Our own tests ran on Windows only. Not covered: the optional `GLIMMER_VISION_GPU_FAST=1` path still runs without windows, so leave it off. Apply with `patch --binary -p1 < window-attention.patch` in the 0.2.41 source tree and rebuild `engine/src/glimmer`.
